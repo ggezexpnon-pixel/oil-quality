@@ -1,0 +1,25 @@
+name: export-sheet
+on:
+  schedule:
+    - cron: "0 17 * * *"      # 00:00 น. เวลาไทย (GitHub ใช้ UTC)
+  workflow_dispatch:           # ให้กดรันเองได้
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python simulator/export_sheet.py
+        env:
+          SHEETS_URL: ${{ secrets.SHEETS_URL }}
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add data/export.csv
+          git diff --cached --quiet || git commit -m "chore: daily export"
+          git push
