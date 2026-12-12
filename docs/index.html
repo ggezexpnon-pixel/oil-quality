@@ -1,5 +1,115 @@
 <!doctype html>
 <html lang="th">
-<head><meta charset="utf-8"><title>Oil Quality</title></head>
-<body><h1>GitHub Pages ใช้งานได้แล้ว 🎉</h1></body>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oil Quality Monitor</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f7; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  #hello, #updated { font-size: 12px; color: #666; }
+  .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 600; margin: 12px 0; color: #fff; background: #999; }
+  .good { background: #2e9e5b; } .warning { background: #e8a317; } .replace { background: #d64545; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card .label { font-size: 12px; color: #777; }
+  .card .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .card .unit { font-size: 12px; color: #999; font-weight: 400; }
+  .chart-box { background: #fff; border-radius: 12px; padding: 10px; }
+</style>
+</head>
+<body>
+  <h1>🍳 ตรวจคุณภาพน้ำมันทอดซ้ำ</h1>
+  <div id="hello"></div>
+  <div id="status" class="badge">กำลังโหลด...</div>
+  <div class="grid" id="cards"></div>
+  <div class="chart-box"><canvas id="chart" height="220"></canvas></div>
+  <div id="updated"></div>
+
+<script>
+const LIFF_ID = '2013151748-YLRJtiua';
+const API_URL = 'https://script.google.com/macros/s/AKfycbwcYA6G-gjIqaP8cEtspkS9z4try0piNNNsJuZHpu432jjPvxi-oVhPk9Lhr7OLUd-J/exec';
+const REFRESH_MS = 5000;
+
+const CARDS = [
+  ['tpm_true', 'TPM (จำลอง)', '%'],
+  ['capacitance_pf', 'Capacitance', 'pF'],
+  ['temp_c', 'อุณหภูมิน้ำมัน', '°C'],
+  ['clear', 'Clear (แสง)', 'count'],
+  ['nir', 'NIR', 'count'],
+  ['bme_gas_ohm', 'BME688 Gas', 'Ω'],
+];
+const STATUS_TEXT = { good: '✅ น้ำมันยังดี', warning: '⚠️ เฝ้าระวัง', replace: '🛑 ควรเปลี่ยนน้ำมัน' };
+
+const $ = id => document.getElementById(id);
+let chart;
+
+function render(rows) {
+  if (!rows.length) { $('status').textContent = 'ยังไม่มีข้อมูล'; return; }
+  const last = rows[rows.length - 1];
+
+  $('status').className = 'badge ' + last.status;
+  $('status').textContent = STATUS_TEXT[last.status] || last.status;
+
+  $('cards').innerHTML = CARDS.map(([k, label, unit]) => `
+    <div class="card">
+      <div class="label">${label}</div>
+      <div class="value">${Number(last[k]).toLocaleString()} <span class="unit">${unit}</span></div>
+    </div>`).join('');
+
+  const labels = rows.map(r => new Date(r.ts).toLocaleTimeString('th-TH'));
+  const tpm = rows.map(r => r.tpm_true);
+  const cap = rows.map(r => r.capacitance_pf);
+
+  if (!chart) {
+    chart = new Chart($('chart'), {
+      type: 'line',
+      data: { labels, datasets: [
+        { label: 'TPM (%)', data: tpm, borderColor: '#d64545', yAxisID: 'y', pointRadius: 0, tension: .3 },
+        { label: 'Capacitance (pF)', data: cap, borderColor: '#2f6fed', yAxisID: 'y1', pointRadius: 0, tension: .3 },
+      ]},
+      options: { animation: false, scales: {
+        y:  { position: 'left',  title: { display: true, text: 'TPM %' } },
+        y1: { position: 'right', title: { display: true, text: 'pF' }, grid: { drawOnChartArea: false } },
+      }},
+    });
+  } else {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = tpm;
+    chart.data.datasets[1].data = cap;
+    chart.update();
+  }
+  $('updated').textContent = 'อัปเดตล่าสุด: ' + new Date(last.ts).toLocaleString('th-TH') + ' | batch ' + last.batch_id;
+}
+
+async function refresh() {
+  try {
+    const res = await fetch(API_URL + '?limit=60');
+    const json = await res.json();
+    if (json.ok) render(json.rows);
+  } catch (e) {
+    $('updated').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message;
+  }
+}
+
+async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (liff.isLoggedIn()) {
+      const p = await liff.getProfile();
+      $('hello').textContent = 'สวัสดี ' + p.displayName;
+    } else {
+      $('hello').textContent = 'เปิดนอกแอป LINE (ยังไม่ล็อกอิน)';
+    }
+  } catch (e) {
+    $('hello').textContent = 'โหมดเบราว์เซอร์ทั่วไป';
+  }
+  await refresh();
+  setInterval(refresh, REFRESH_MS);
+}
+main();
+</script>
+</body>
 </html>
