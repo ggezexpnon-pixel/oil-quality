@@ -323,11 +323,16 @@
         `• แสง 480nm: ${latestReading.f3_480} | ไอระเหย: ${latestReading.gas_kohm.toFixed(1)} kΩ\n` +
         `เวลาตรวจวัด: ${new Date(latestReading.timestamp).toLocaleString("th-TH")}`;
 
-      if (liff.isInClient()) {
-        await liff.sendMessages([{ type: "text", text: msgText }]);
-        alert("ส่งรายงานเข้าห้องแชทเรียบร้อยแล้ว!");
-      } else {
-        alert("คัดลอกข้อความรายงานแล้ว (เปิดในแอป LINE เพื่อส่งเข้าแชทอัตโนมัติ):\n\n" + msgText);
+      try {
+        if (liff.isInClient()) {
+          await liff.sendMessages([{ type: "text", text: msgText }]);
+          alert("ส่งรายงานเข้าห้องแชทเรียบร้อยแล้ว!");
+        } else {
+          alert("คัดลอกข้อความรายงานแล้ว (เปิดในแอป LINE เพื่อส่งเข้าแชทอัตโนมัติ):\n\n" + msgText);
+        }
+      } catch (err) {
+        const ctx = liff.getContext ? JSON.stringify(liff.getContext()) : "-";
+        alert("ส่งไม่สำเร็จ: " + (err.code || "") + " " + err.message + "\ncontext: " + ctx);
       }
     }
 
