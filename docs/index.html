@@ -1,115 +1,337 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="th">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Oil Quality Monitor</title>
-<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #f5f5f7; color: #222; }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  #hello, #updated { font-size: 12px; color: #666; }
-  .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: 600; margin: 12px 0; color: #fff; background: #999; }
-  .good { background: #2e9e5b; } .warning { background: #e8a317; } .replace { background: #d64545; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-  .card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .card .label { font-size: 12px; color: #777; }
-  .card .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
-  .card .unit { font-size: 12px; color: #999; font-weight: 400; }
-  .chart-box { background: #fff; border-radius: 12px; padding: 10px; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบตรวจวัดคุณภาพน้ำมันทอดซ้ำ IoT</title>
+  <!-- LINE LIFF SDK v2 -->
+  <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+  <!-- Tailwind CSS & Chart.js -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+  </style>
 </head>
-<body>
-  <h1>🍳 ตรวจคุณภาพน้ำมันทอดซ้ำ</h1>
-  <div id="hello"></div>
-  <div id="status" class="badge">กำลังโหลด...</div>
-  <div class="grid" id="cards"></div>
-  <div class="chart-box"><canvas id="chart" height="220"></canvas></div>
-  <div id="updated"></div>
+<body class="pb-10">
 
-<script>
-const LIFF_ID = '2013151748-YLRJtiua';
-const API_URL = 'https://script.google.com/macros/s/AKfycbwcYA6G-gjIqaP8cEtspkS9z4try0piNNNsJuZHpu432jjPvxi-oVhPk9Lhr7OLUd-J/exec';
-const REFRESH_MS = 5000;
+  <!-- แถบส่วนหัวแสดงโปรไฟล์ LINE -->
+  <header class="bg-slate-900 text-white px-4 py-4 shadow-md sticky top-0 z-20">
+    <div class="max-w-md mx-auto flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <img id="userAvatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23475569'/%3E%3C/svg%3E" class="w-10 h-10 rounded-full border-2 border-emerald-400 object-cover" alt="Profile">
+        <div>
+          <p class="text-xs text-slate-400">ผู้ใช้งานระบบตรวจสอบ</p>
+          <h1 id="userName" class="text-sm font-semibold">กำลังเชื่อมต่อ LINE...</h1>
+        </div>
+      </div>
+      <div class="text-right">
+        <span id="liveBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300">
+          <span class="w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-ping"></span> LIVE
+        </span>
+        <p id="lastUpdate" class="text-[11px] text-slate-400 mt-1">อัปเดต: --:--:--</p>
+      </div>
+    </div>
+  </header>
 
-const CARDS = [
-  ['tpm_true', 'TPM (จำลอง)', '%'],
-  ['capacitance_pf', 'Capacitance', 'pF'],
-  ['temp_c', 'อุณหภูมิน้ำมัน', '°C'],
-  ['clear', 'Clear (แสง)', 'count'],
-  ['nir', 'NIR', 'count'],
-  ['bme_gas_ohm', 'BME688 Gas', 'Ω'],
-];
-const STATUS_TEXT = { good: '✅ น้ำมันยังดี', warning: '⚠️ เฝ้าระวัง', replace: '🛑 ควรเปลี่ยนน้ำมัน' };
+  <main class="max-w-md mx-auto px-4 pt-4 space-y-4">
 
-const $ = id => document.getElementById(id);
-let chart;
+    <!-- 1. การ์ดสรุปสถานะคุณภาพน้ำมันหลัก -->
+    <section id="statusCard" class="rounded-2xl p-5 text-white shadow-lg bg-gradient-to-br from-emerald-600 to-teal-700 transition-all duration-300">
+      <div class="flex justify-between items-start">
+        <div>
+          <p class="text-xs uppercase tracking-wider opacity-85">สถานะคุณภาพน้ำมันปัจจุบัน</p>
+          <h2 id="statusTitle" class="text-2xl font-bold mt-1">FRESH (คุณภาพดี)</h2>
+          <p id="statusDesc" class="text-xs mt-1 opacity-90">ค่าสารโพลาร์และไอระเหยอยู่ในเกณฑ์ปลอดภัย สามารถใช้ทอดต่อได้</p>
+        </div>
+        <div id="statusIcon" class="text-4xl">✅</div>
+      </div>
 
-function render(rows) {
-  if (!rows.length) { $('status').textContent = 'ยังไม่มีข้อมูล'; return; }
-  const last = rows[rows.length - 1];
+      <!-- แถบวัดระดับ %TPM เทียบเกณฑ์มาตรฐาน 25% -->
+      <div class="mt-4 bg-black/20 rounded-xl p-3">
+        <div class="flex justify-between text-xs mb-1.5">
+          <span>ปริมาณสารโพลาร์รวม (%TPM)</span>
+          <span class="font-bold"><span id="tpmMainVal">0.0</span>% <span class="opacity-75">(เกณฑ์ห้ามเกิน 25%)</span></span>
+        </div>
+        <div class="w-full bg-white/30 rounded-full h-3 overflow-hidden">
+          <div id="tpmBar" class="bg-white h-3 rounded-full transition-all duration-500" style="width: 15%"></div>
+        </div>
+      </div>
+    </section>
 
-  $('status').className = 'badge ' + last.status;
-  $('status').textContent = STATUS_TEXT[last.status] || last.status;
+    <!-- 2. การ์ดแสดงค่าละเอียดจากเซนเซอร์ทั้ง 4 ตัว -->
+    <section class="grid grid-cols-2 gap-3">
 
-  $('cards').innerHTML = CARDS.map(([k, label, unit]) => `
-    <div class="card">
-      <div class="label">${label}</div>
-      <div class="value">${Number(last[k]).toLocaleString()} <span class="unit">${unit}</span></div>
-    </div>`).join('');
+      <!-- เซนเซอร์ 1: FDC2214 ความจุไฟฟ้า -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">FDC2214</span>
+          <span class="text-lg">⚡</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">ความจุไฟฟ้า (Dielectric)</p>
+        <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="capVal">--</span> <span class="text-xs font-normal text-slate-500">pF</span></p>
+        <p class="text-[11px] text-slate-400 mt-1">ประเมิน TPM: <strong id="tpmSubVal" class="text-slate-600">--%</strong></p>
+      </div>
 
-  const labels = rows.map(r => new Date(r.ts).toLocaleTimeString('th-TH'));
-  const tpm = rows.map(r => r.tpm_true);
-  const cap = rows.map(r => r.capacitance_pf);
+      <!-- เซนเซอร์ 2: MAX31865 + PT100 อุณหภูมิ -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-orange-600 bg-orange-50 px-2 py-0.5 rounded-md">PT100 RTD</span>
+          <span class="text-lg">🌡️</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">อุณหภูมิน้ำมัน</p>
+        <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="tempVal">--</span> <span class="text-xs font-normal text-slate-500">°C</span></p>
+        <p id="tempHint" class="text-[11px] text-slate-400 mt-1">ช่วงทอดเหมาะสม: 160–180°C</p>
+      </div>
 
-  if (!chart) {
-    chart = new Chart($('chart'), {
-      type: 'line',
-      data: { labels, datasets: [
-        { label: 'TPM (%)', data: tpm, borderColor: '#d64545', yAxisID: 'y', pointRadius: 0, tension: .3 },
-        { label: 'Capacitance (pF)', data: cap, borderColor: '#2f6fed', yAxisID: 'y1', pointRadius: 0, tension: .3 },
-      ]},
-      options: { animation: false, scales: {
-        y:  { position: 'left',  title: { display: true, text: 'TPM %' } },
-        y1: { position: 'right', title: { display: true, text: 'pF' }, grid: { drawOnChartArea: false } },
-      }},
-    });
-  } else {
-    chart.data.labels = labels;
-    chart.data.datasets[0].data = tpm;
-    chart.data.datasets[1].data = cap;
-    chart.update();
-  }
-  $('updated').textContent = 'อัปเดตล่าสุด: ' + new Date(last.ts).toLocaleString('th-TH') + ' | batch ' + last.batch_id;
-}
+      <!-- เซนเซอร์ 3: AS7341 สเปกตรัมแสง -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md">AS7341</span>
+          <span class="text-lg">🌈</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">สเปกตรัมแสง (480nm)</p>
+        <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="spec480Val">--</span> <span class="text-xs font-normal text-slate-500">cts</span></p>
+        <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+          <span>555nm: <b id="spec555Val" class="text-slate-600">--</b></span>
+          <span>NIR: <b id="specNirVal" class="text-slate-600">--</b></span>
+        </div>
+      </div>
 
-async function refresh() {
-  try {
-    const res = await fetch(API_URL + '?limit=60');
-    const json = await res.json();
-    if (json.ok) render(json.rows);
-  } catch (e) {
-    $('updated').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + e.message;
-  }
-}
+      <!-- เซนเซอร์ 4: BME688 กลิ่นไอระเหย -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-teal-600 bg-teal-50 px-2 py-0.5 rounded-md">BME688 AI</span>
+          <span class="text-lg">💨</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-2">ความต้านทานไอระเหย</p>
+        <p class="text-xl font-bold text-slate-800 mt-0.5"><span id="gasVal">--</span> <span class="text-xs font-normal text-slate-500">kΩ</span></p>
+        <p id="gasHint" class="text-[11px] text-slate-400 mt-1">ค่ายิ่งต่ำ = ไอระเหยกลิ่นหืนสูง</p>
+      </div>
 
-async function main() {
-  try {
-    await liff.init({ liffId: LIFF_ID });
-    if (liff.isLoggedIn()) {
-      const p = await liff.getProfile();
-      $('hello').textContent = 'สวัสดี ' + p.displayName;
-    } else {
-      $('hello').textContent = 'เปิดนอกแอป LINE (ยังไม่ล็อกอิน)';
+    </section>
+
+    <!-- 3. กราฟแนวโน้มย้อนหลัง -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-sm font-semibold text-slate-800">แนวโน้ม %TPM และไอระเหยย้อนหลัง</h3>
+        <span class="text-[11px] text-slate-400">15 ค่าล่าสุด</span>
+      </div>
+      <canvas id="trendChart" height="170"></canvas>
+    </section>
+
+    <!-- 4. ปุ่มดำเนินการ -->
+    <section class="grid grid-cols-2 gap-3 pt-1">
+      <button onclick="fetchSensorData()" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium py-3 px-4 rounded-xl shadow transition">
+        🔄 รีเฟรชค่าทันที
+      </button>
+      <button onclick="sendLineReport()" class="bg-[#06C755] hover:bg-[#05b34c] text-white text-sm font-medium py-3 px-4 rounded-xl shadow transition">
+        💬 ส่งผลเข้าแชท LINE
+      </button>
+    </section>
+
+  </main>
+
+  <script>
+    // =========================================================================
+    // ตั้งค่า 2 บรรทัดนี้ด้วยรหัสของคุณเอง
+    // =========================================================================
+    const LIFF_ID = "2013138708-KYqdVeuU";
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwcYA6G-gjIqaP8cEtspkS9z4try0piNNNsJuZHpu432jjPvxi-oVhPk9Lhr7OLUd-J/exec";
+
+    let latestReading = null;
+    let oilChart = null;
+
+    // 1. เริ่มต้นระบบ LINE LIFF
+    async function initApp() {
+      try {
+        if (LIFF_ID && !LIFF_ID.startsWith("YOUR_")) {
+          await liff.init({ liffId: LIFF_ID });
+          if (liff.isLoggedIn()) {
+            const profile = await liff.getProfile();
+            document.getElementById("userName").innerText = profile.displayName;
+            if (profile.pictureUrl) {
+              document.getElementById("userAvatar").src = profile.pictureUrl;
+            }
+          } else {
+            document.getElementById("userName").innerText = "โหมดเบราว์เซอร์ (ยังไม่ล็อกอิน LINE)";
+          }
+        } else {
+          document.getElementById("userName").innerText = "โหมดทดสอบผ่านเบราว์เซอร์";
+        }
+      } catch (err) {
+        console.error("LIFF Init Error:", err);
+        document.getElementById("userName").innerText = "ผู้ดูแลระบบตรวจคุณภาพน้ำมัน";
+      }
+
+      setupChart();
+      await fetchSensorData();
+      setInterval(fetchSensorData, 5000); // ดึงข้อมูลใหม่อัตโนมัติทุก 5 วินาที
     }
-  } catch (e) {
-    $('hello').textContent = 'โหมดเบราว์เซอร์ทั่วไป';
-  }
-  await refresh();
-  setInterval(refresh, REFRESH_MS);
-}
-main();
-</script>
+
+    // 2. ดึงข้อมูลล่าสุดจาก Google Sheets API
+    // แปลงข้อมูลจาก Apps Script ({ok, rows:[...]}) ให้อยู่ในรูปแบบที่หน้านี้ใช้
+    const STATUS_MAP = { good: "FRESH", warning: "MODERATE", replace: "DETERIORATED" };
+
+    function toReading(r) {
+      return {
+        timestamp: r.ts,
+        tpm: Number(r.tpm_true),
+        cap_pf: Number(r.capacitance_pf),
+        temp: Number(r.temp_c),
+        f3_480: r.f3,
+        f5_555: r.f5,
+        nir: r.nir,
+        gas_kohm: Number(r.bme_gas_ohm) / 1000,
+        status: STATUS_MAP[r.status] || "FRESH"
+      };
+    }
+
+    function normalizeApi(json) {
+      if (json.ok && Array.isArray(json.rows) && json.rows.length) {
+        const history = json.rows.map(toReading);
+        return { latest: history[history.length - 1], history: history };
+      }
+      // รองรับรูปแบบเดิม {status:"ok", latest, history} ด้วย
+      if (json.status === "ok" && json.latest) {
+        return { latest: json.latest, history: json.history };
+      }
+      return null;
+    }
+
+    function timeOf(ts) {
+      const d = new Date(ts);
+      return isNaN(d) ? String(ts).split(" ")[1] : d.toLocaleTimeString("th-TH");
+    }
+    async function fetchSensorData() {
+      if (!GAS_API_URL || GAS_API_URL.startsWith("YOUR_")) return;
+
+      try {
+        const res = await fetch(GAS_API_URL + "?limit=15");
+        const json = await res.json();
+        const data = normalizeApi(json);
+        if (data) {
+          latestReading = data.latest;
+          updateDashboardUI(data.latest);
+          updateChart(data.history);
+        }
+      } catch (err) {
+        console.error("Fetch Error:", err);
+      }
+    }
+
+    // 3. อัปเดตตัวเลขและสีแจ้งเตือนบนหน้าจอ
+    function updateDashboardUI(d) {
+      document.getElementById("lastUpdate").innerText = "อัปเดต: " + timeOf(d.timestamp);
+      document.getElementById("tpmMainVal").innerText = d.tpm.toFixed(1);
+      document.getElementById("tpmSubVal").innerText = d.tpm.toFixed(1) + "%";
+      document.getElementById("capVal").innerText = d.cap_pf.toFixed(2);
+      document.getElementById("tempVal").innerText = d.temp.toFixed(1);
+      document.getElementById("spec480Val").innerText = d.f3_480;
+      document.getElementById("spec555Val").innerText = d.f5_555;
+      document.getElementById("specNirVal").innerText = d.nir;
+      document.getElementById("gasVal").innerText = d.gas_kohm.toFixed(1);
+
+      // คำนวณความกว้างแถบ %TPM (เต็มหลอดที่ 35%)
+      const pct = Math.min(100, (d.tpm / 35.0) * 100);
+      document.getElementById("tpmBar").style.width = pct + "%";
+
+      // เปลี่ยนสีการ์ดหลักตามสถานะคุณภาพน้ำมัน
+      const card = document.getElementById("statusCard");
+      const title = document.getElementById("statusTitle");
+      const desc = document.getElementById("statusDesc");
+      const icon = document.getElementById("statusIcon");
+
+      card.className = "rounded-2xl p-5 text-white shadow-lg transition-all duration-300 bg-gradient-to-br ";
+      if (d.status === "DETERIORATED") {
+        card.className += "from-rose-600 to-red-700";
+        title.innerText = "DETERIORATED (เสื่อมสภาพ)";
+        desc.innerText = "⚠️ ค่าสารโพลาร์เกินเกณฑ์มาตรฐาน กรุณาเปลี่ยนน้ำมันใหม่ทันที";
+        icon.innerText = "🚨";
+      } else if (d.status === "MODERATE") {
+        card.className += "from-amber-500 to-orange-600";
+        title.innerText = "MODERATE (เริ่มเสื่อมสภาพ)";
+        desc.innerText = "น้ำมันเริ่มมีการสะสมของสารโพลาร์ ควรเฝ้าระวังและเตรียมเปลี่ยน";
+        icon.innerText = "⚠️";
+      } else {
+        card.className += "from-emerald-600 to-teal-700";
+        title.innerText = "FRESH (น้ำมันคุณภาพดี)";
+        desc.innerText = "ค่าความจุไฟฟ้า สีสเปกตรัม และไอระเหยอยู่ในเกณฑ์ปลอดภัย";
+        icon.innerText = "✅";
+      }
+    }
+
+    // 4. สร้างและอัปเดตกราฟ Chart.js
+    function setupChart() {
+      const ctx = document.getElementById("trendChart").getContext("2d");
+      oilChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: [],
+          datasets: [
+            {
+              label: "%TPM (สารโพลาร์)",
+              data: [],
+              borderColor: "#e11d48",
+              backgroundColor: "rgba(225, 29, 72, 0.1)",
+              tension: 0.35,
+              fill: true,
+              yAxisID: "y"
+            },
+            {
+              label: "ไอระเหย Gas (kΩ)",
+              data: [],
+              borderColor: "#0d9488",
+              tension: 0.35,
+              yAxisID: "y1"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { font: { size: 9 } } },
+            y: { type: "linear", position: "left", min: 0, max: 35, ticks: { font: { size: 10 } } },
+            y1: { type: "linear", position: "right", min: 0, max: 200, grid: { drawOnChartArea: false }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    function updateChart(history) {
+      if (!oilChart || !history) return;
+      oilChart.data.labels = history.map(item => timeOf(item.timestamp));
+      oilChart.data.datasets[0].data = history.map(item => item.tpm);
+      oilChart.data.datasets[1].data = history.map(item => item.gas_kohm);
+      oilChart.update();
+    }
+
+    // 5. ส่งรายงานผลกลับเข้าห้องแชท LINE
+    async function sendLineReport() {
+      if (!latestReading) {
+        alert("ยังไม่มีข้อมูลล่าสุดจากเซนเซอร์");
+        return;
+      }
+      const msgText =
+        `📊 รายงานคุณภาพน้ำมันทอดซ้ำ\n` +
+        `สถานะ: ${latestReading.status}\n` +
+        `• สารโพลาร์ (%TPM): ${latestReading.tpm}%\n` +
+        `• ความจุไฟฟ้า: ${latestReading.cap_pf} pF\n` +
+        `• อุณหภูมิ: ${latestReading.temp} °C\n` +
+        `• แสง 480nm: ${latestReading.f3_480} | ไอระเหย: ${latestReading.gas_kohm.toFixed(1)} kΩ\n` +
+        `เวลาตรวจวัด: ${new Date(latestReading.timestamp).toLocaleString("th-TH")}`;
+
+      if (liff.isInClient()) {
+        await liff.sendMessages([{ type: "text", text: msgText }]);
+        alert("ส่งรายงานเข้าห้องแชทเรียบร้อยแล้ว!");
+      } else {
+        alert("คัดลอกข้อความรายงานแล้ว (เปิดในแอป LINE เพื่อส่งเข้าแชทอัตโนมัติ):\n\n" + msgText);
+      }
+    }
+
+    window.onload = initApp;
+  </script>
 </body>
 </html>
