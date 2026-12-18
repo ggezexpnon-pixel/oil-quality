@@ -42,7 +42,7 @@
       <div class="flex justify-between items-start">
         <div>
           <p class="text-xs uppercase tracking-wider opacity-85">สถานะคุณภาพน้ำมันปัจจุบัน</p>
-          <h2 id="statusTitle" class="text-2xl font-bold mt-1">FRESH (คุณภาพดี)</h2>
+          <h2 id="statusTitle" class="text-2xl font-bold mt-1">น้ำมันคุณภาพดี</h2>
           <p id="statusDesc" class="text-xs mt-1 opacity-90">ค่าสารโพลาร์และไอระเหยอยู่ในเกณฑ์ปลอดภัย สามารถใช้ทอดต่อได้</p>
         </div>
         <div id="statusIcon" class="text-4xl">✅</div>
@@ -173,6 +173,7 @@
     // 2. ดึงข้อมูลล่าสุดจาก Google Sheets API
     // แปลงข้อมูลจาก Apps Script ({ok, rows:[...]}) ให้อยู่ในรูปแบบที่หน้านี้ใช้
     const STATUS_MAP = { good: "FRESH", warning: "MODERATE", replace: "DETERIORATED" };
+        const STATUS_TH = { FRESH: "น้ำมันคุณภาพดี", MODERATE: "เริ่มเสื่อมสภาพ (เฝ้าระวัง)", DETERIORATED: "เสื่อมสภาพ (ควรเปลี่ยนน้ำมัน)" };
 
     function toReading(r) {
       return {
@@ -246,17 +247,17 @@
       card.className = "rounded-2xl p-5 text-white shadow-lg transition-all duration-300 bg-gradient-to-br ";
       if (d.status === "DETERIORATED") {
         card.className += "from-rose-600 to-red-700";
-        title.innerText = "DETERIORATED (เสื่อมสภาพ)";
+        title.innerText = "เสื่อมสภาพ (ควรเปลี่ยนน้ำมัน)";
         desc.innerText = "⚠️ ค่าสารโพลาร์เกินเกณฑ์มาตรฐาน กรุณาเปลี่ยนน้ำมันใหม่ทันที";
         icon.innerText = "🚨";
       } else if (d.status === "MODERATE") {
         card.className += "from-amber-500 to-orange-600";
-        title.innerText = "MODERATE (เริ่มเสื่อมสภาพ)";
+        title.innerText = "เริ่มเสื่อมสภาพ (เฝ้าระวัง)";
         desc.innerText = "น้ำมันเริ่มมีการสะสมของสารโพลาร์ ควรเฝ้าระวังและเตรียมเปลี่ยน";
         icon.innerText = "⚠️";
       } else {
         card.className += "from-emerald-600 to-teal-700";
-        title.innerText = "FRESH (น้ำมันคุณภาพดี)";
+        title.innerText = "น้ำมันคุณภาพดี";
         desc.innerText = "ค่าความจุไฟฟ้า สีสเปกตรัม และไอระเหยอยู่ในเกณฑ์ปลอดภัย";
         icon.innerText = "✅";
       }
@@ -316,7 +317,7 @@
       }
       const msgText =
         `📊 รายงานคุณภาพน้ำมันทอดซ้ำ\n` +
-        `สถานะ: ${latestReading.status}\n` +
+        `สถานะ: ${STATUS_TH[latestReading.status] || latestReading.status}\n` +
         `• สารโพลาร์ (%TPM): ${latestReading.tpm}%\n` +
         `• ความจุไฟฟ้า: ${latestReading.cap_pf} pF\n` +
         `• อุณหภูมิ: ${latestReading.temp} °C\n` +
