@@ -37,15 +37,16 @@
 
   <main class="max-w-md mx-auto px-4 pt-4 space-y-4">
 
-    <!-- 1. การ์ดสรุปสถานะคุณภาพน้ำมันหลัก -->
+    <!-- 1. การ์ดสรุปสถานะคุณภาพน้ำมันหลัก (5 ระดับ) -->
     <section id="statusCard" class="rounded-2xl p-5 text-white shadow-lg bg-gradient-to-br from-emerald-600 to-teal-700 transition-all duration-300">
       <div class="flex justify-between items-start">
         <div>
-          <p class="text-xs uppercase tracking-wider opacity-85">สถานะคุณภาพน้ำมันปัจจุบัน</p>
-          <h2 id="statusTitle" class="text-2xl font-bold mt-1">น้ำมันคุณภาพดี</h2>
-          <p id="statusDesc" class="text-xs mt-1 opacity-90">ค่าสารโพลาร์และไอระเหยอยู่ในเกณฑ์ปลอดภัย สามารถใช้ทอดต่อได้</p>
+          <p class="text-xs tracking-wider opacity-85">สถานะคุณภาพน้ำมันปัจจุบัน</p>
+          <h2 id="statusTitle" class="text-2xl font-bold mt-1">กำลังโหลด...</h2>
+          <span id="statusAdvice" class="inline-block mt-1.5 text-xs font-semibold bg-white/25 rounded-full px-2.5 py-0.5">--</span>
+          <p id="statusDesc" class="text-xs mt-2 opacity-90">กำลังดึงข้อมูลจากเซนเซอร์</p>
         </div>
-        <div id="statusIcon" class="text-4xl">✅</div>
+        <div id="statusIcon" class="text-4xl">⏳</div>
       </div>
 
       <!-- แถบวัดระดับ %TPM เทียบเกณฑ์มาตรฐาน 25% -->
@@ -121,9 +122,19 @@
       <canvas id="trendChart" height="170"></canvas>
     </section>
 
-    <!-- 4. ปุ่มดำเนินการ -->
+    <!-- 4. ปุ่มจำลองระดับคุณภาพน้ำมัน (5 ระดับ) -->
+    <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+      <div class="flex justify-between items-center mb-1">
+        <h3 class="text-sm font-semibold text-slate-800">🧪 จำลองระดับคุณภาพน้ำมัน</h3>
+        <button id="exitDemoBtn" onclick="exitDemo()" class="hidden text-[11px] font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg transition">↩ กลับสู่ข้อมูลจริง</button>
+      </div>
+      <p class="text-[11px] text-slate-400 mb-3">กดเลือกระดับเพื่อดูหน้าจอตัวอย่าง (แสดงในหน้านี้เท่านั้น ไม่บันทึกลง Google Sheets)</p>
+      <div id="demoButtons" class="space-y-2"></div>
+    </section>
+
+    <!-- 5. ปุ่มดำเนินการ -->
     <section class="grid grid-cols-2 gap-3 pt-1">
-      <button onclick="fetchSensorData()" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium py-3 px-4 rounded-xl shadow transition">
+      <button onclick="refreshNow()" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium py-3 px-4 rounded-xl shadow transition">
         🔄 รีเฟรชค่าทันที
       </button>
       <button onclick="sendLineReport()" class="bg-[#06C755] hover:bg-[#05b34c] text-white text-sm font-medium py-3 px-4 rounded-xl shadow transition">
@@ -138,10 +149,40 @@
     // ตั้งค่า 2 บรรทัดนี้ด้วยรหัสของคุณเอง
     // =========================================================================
     const LIFF_ID = "2013151748-YLRJtiua";
-    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwcYA6G-gjIqaP8cEtspkS9z4try0piNNNsJuZHpu432jjPvxi-oVhPk9Lhr7OLUd-J/exec";
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbx02kGIqEZ96cO_uHoTcroafTs8EYaAAARXNeB-K7iD7HxaPAUZzYKKwCKV4kYkWyQs/exec";
+
+    // =========================================================================
+    // ระดับคุณภาพน้ำมัน 5 ระดับ (ตัดสินจากค่า %TPM — ปรับเกณฑ์ที่ "max" ได้)
+    //   max  = ค่า TPM สูงสุดของระดับนั้น (น้อยกว่าค่านี้ = อยู่ในระดับนี้)
+    //   demo = ช่วงค่า TPM ที่ปุ่มจำลองจะสุ่มให้
+    // =========================================================================
+    const LEVELS = [
+      { name: "ดีมาก", advice: "ใช้ต่อได้", max: 10, range: "TPM < 10%", demo: [4, 9],
+        grad: "from-emerald-600 to-teal-700", dot: "bg-emerald-500", icon: "✨",
+        desc: "น้ำมันสะอาด ค่าสารโพลาร์ต่ำมาก ใช้ทอดต่อได้" },
+      { name: "ดี", advice: "ใช้ต่อได้", max: 16, range: "TPM 10–16%", demo: [11, 15],
+        grad: "from-lime-600 to-green-700", dot: "bg-lime-500", icon: "👍",
+        desc: "คุณภาพน้ำมันยังดี ใช้ทอดต่อได้" },
+      { name: "เฝ้าระวัง", advice: "เตรียมเปลี่ยน", max: 21, range: "TPM 16–21%", demo: [17, 20],
+        grad: "from-amber-500 to-yellow-600", dot: "bg-amber-400", icon: "⚠️",
+        desc: "เริ่มมีสารโพลาร์สะสม ควรเฝ้าระวังและเตรียมเปลี่ยนน้ำมัน" },
+      { name: "เสื่อมมาก", advice: "ควรเปลี่ยนเร็ว ๆ นี้", max: 25, range: "TPM 21–25%", demo: [22, 24.5],
+        grad: "from-orange-500 to-red-600", dot: "bg-orange-500", icon: "🔥",
+        desc: "ใกล้ถึงเกณฑ์ห้ามเกิน 25% ควรเปลี่ยนน้ำมันเร็ว ๆ นี้" },
+      { name: "เปลี่ยนทันที", advice: "ห้ามใช้ต่อ", max: Infinity, range: "TPM ≥ 25%", demo: [26, 30],
+        grad: "from-rose-600 to-red-800", dot: "bg-rose-600", icon: "🚨",
+        desc: "ค่าสารโพลาร์เกินเกณฑ์มาตรฐาน ห้ามใช้ต่อ กรุณาเปลี่ยนน้ำมันใหม่ทันที" }
+    ];
+
+    function levelOf(tpm) {
+      return LEVELS.findIndex(l => tpm < l.max);
+    }
 
     let latestReading = null;
     let oilChart = null;
+    let demoLevel = null;      // null = แสดงข้อมูลจริง, 0-4 = โหมดจำลอง
+    let demoHistory = [];
+    let demoTimer = null;
 
     // 1. เริ่มต้นระบบ LINE LIFF
     async function initApp() {
@@ -165,6 +206,8 @@
         document.getElementById("userName").innerText = "ผู้ดูแลระบบตรวจคุณภาพน้ำมัน";
       }
 
+      buildDemoButtons();
+      renderDemoState();
       setupChart();
       await fetchSensorData();
       setInterval(fetchSensorData, 5000); // ดึงข้อมูลใหม่อัตโนมัติทุก 5 วินาที
@@ -172,9 +215,6 @@
 
     // 2. ดึงข้อมูลล่าสุดจาก Google Sheets API
     // แปลงข้อมูลจาก Apps Script ({ok, rows:[...]}) ให้อยู่ในรูปแบบที่หน้านี้ใช้
-    const STATUS_MAP = { good: "FRESH", warning: "MODERATE", replace: "DETERIORATED" };
-        const STATUS_TH = { FRESH: "น้ำมันคุณภาพดี", MODERATE: "เริ่มเสื่อมสภาพ (เฝ้าระวัง)", DETERIORATED: "เสื่อมสภาพ (ควรเปลี่ยนน้ำมัน)" };
-
     function toReading(r) {
       return {
         timestamp: r.ts,
@@ -184,8 +224,7 @@
         f3_480: r.f3,
         f5_555: r.f5,
         nir: r.nir,
-        gas_kohm: Number(r.bme_gas_ohm) / 1000,
-        status: STATUS_MAP[r.status] || "FRESH"
+        gas_kohm: Number(r.bme_gas_ohm) / 1000
       };
     }
 
@@ -205,12 +244,15 @@
       const d = new Date(ts);
       return isNaN(d) ? String(ts).split(" ")[1] : d.toLocaleTimeString("th-TH");
     }
+
     async function fetchSensorData() {
+      if (demoLevel !== null) return; // อยู่ในโหมดจำลอง ไม่ดึงข้อมูลจริงมาทับ
       if (!GAS_API_URL || GAS_API_URL.startsWith("YOUR_")) return;
 
       try {
         const res = await fetch(GAS_API_URL + "?limit=15");
         const json = await res.json();
+        if (demoLevel !== null) return; // กดปุ่มจำลองระหว่างรอข้อมูล
         const data = normalizeApi(json);
         if (data) {
           latestReading = data.latest;
@@ -222,9 +264,15 @@
       }
     }
 
+    function refreshNow() {
+      if (demoLevel !== null) tickDemo();
+      else fetchSensorData();
+    }
+
     // 3. อัปเดตตัวเลขและสีแจ้งเตือนบนหน้าจอ
     function updateDashboardUI(d) {
-      document.getElementById("lastUpdate").innerText = "อัปเดต: " + timeOf(d.timestamp);
+      const prefix = demoLevel !== null ? "จำลอง · " : "";
+      document.getElementById("lastUpdate").innerText = prefix + "อัปเดต: " + timeOf(d.timestamp);
       document.getElementById("tpmMainVal").innerText = d.tpm.toFixed(1);
       document.getElementById("tpmSubVal").innerText = d.tpm.toFixed(1) + "%";
       document.getElementById("capVal").innerText = d.cap_pf.toFixed(2);
@@ -238,29 +286,14 @@
       const pct = Math.min(100, (d.tpm / 35.0) * 100);
       document.getElementById("tpmBar").style.width = pct + "%";
 
-      // เปลี่ยนสีการ์ดหลักตามสถานะคุณภาพน้ำมัน
-      const card = document.getElementById("statusCard");
-      const title = document.getElementById("statusTitle");
-      const desc = document.getElementById("statusDesc");
-      const icon = document.getElementById("statusIcon");
-
-      card.className = "rounded-2xl p-5 text-white shadow-lg transition-all duration-300 bg-gradient-to-br ";
-      if (d.status === "DETERIORATED") {
-        card.className += "from-rose-600 to-red-700";
-        title.innerText = "เสื่อมสภาพ (ควรเปลี่ยนน้ำมัน)";
-        desc.innerText = "⚠️ ค่าสารโพลาร์เกินเกณฑ์มาตรฐาน กรุณาเปลี่ยนน้ำมันใหม่ทันที";
-        icon.innerText = "🚨";
-      } else if (d.status === "MODERATE") {
-        card.className += "from-amber-500 to-orange-600";
-        title.innerText = "เริ่มเสื่อมสภาพ (เฝ้าระวัง)";
-        desc.innerText = "น้ำมันเริ่มมีการสะสมของสารโพลาร์ ควรเฝ้าระวังและเตรียมเปลี่ยน";
-        icon.innerText = "⚠️";
-      } else {
-        card.className += "from-emerald-600 to-teal-700";
-        title.innerText = "น้ำมันคุณภาพดี";
-        desc.innerText = "ค่าความจุไฟฟ้า สีสเปกตรัม และไอระเหยอยู่ในเกณฑ์ปลอดภัย";
-        icon.innerText = "✅";
-      }
+      // เปลี่ยนสีและข้อความการ์ดหลักตามระดับคุณภาพน้ำมัน (5 ระดับ)
+      const lv = LEVELS[levelOf(d.tpm)];
+      document.getElementById("statusCard").className =
+        "rounded-2xl p-5 text-white shadow-lg transition-all duration-300 bg-gradient-to-br " + lv.grad;
+      document.getElementById("statusTitle").innerText = lv.name;
+      document.getElementById("statusAdvice").innerText = lv.advice;
+      document.getElementById("statusDesc").innerText = lv.desc;
+      document.getElementById("statusIcon").innerText = lv.icon;
     }
 
     // 4. สร้างและอัปเดตกราฟ Chart.js
@@ -309,20 +342,121 @@
       oilChart.update();
     }
 
+    // =========================================================================
+    // โหมดจำลอง: สร้างค่าเซนเซอร์ในหน้านี้ตามระดับที่เลือก (ใช้สูตรเดียวกับ simulator.py)
+    // =========================================================================
+    function gauss(mu, sd) {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return mu + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+
+    function makeDemoReading(i) {
+      const [lo, hi] = LEVELS[i].demo;
+      const center = (lo + hi) / 2;
+      const tpm = Math.min(hi, Math.max(lo, gauss(center, (hi - lo) / 6)));
+      const temp = gauss(170, 2);
+      const cap = 52 + 0.45 * tpm + 0.03 * (temp - 170) + gauss(0, 0.15);
+      const conc = 0.05 + 0.02 * tpm;
+      const counts = k => Math.max(0, Math.round(40000 * Math.pow(10, -k * conc) * gauss(1, 0.01)));
+      return {
+        timestamp: new Date().toISOString(),
+        tpm: tpm,
+        cap_pf: cap,
+        temp: temp,
+        f3_480: counts(1.8),
+        f5_555: counts(0.6),
+        nir: counts(0.05),
+        gas_kohm: 120 * Math.exp(-0.05 * tpm) * gauss(1, 0.03)
+      };
+    }
+
+    function buildDemoButtons() {
+      const box = document.getElementById("demoButtons");
+      box.innerHTML = LEVELS.map((l, i) => `
+        <button id="demoBtn${i}" onclick="startDemo(${i})"
+          class="w-full flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2.5 text-left hover:bg-slate-50 transition">
+          <span class="flex items-center gap-3">
+            <span class="w-3 h-3 rounded-full ${l.dot}"></span>
+            <span>
+              <span class="block text-sm font-semibold text-slate-800">${l.name}</span>
+              <span class="block text-[11px] text-slate-500">${l.advice}</span>
+            </span>
+          </span>
+          <span class="text-[11px] text-slate-400">${l.range}</span>
+        </button>`).join("");
+    }
+
+    function renderDemoState() {
+      const inDemo = demoLevel !== null;
+      const badge = document.getElementById("liveBadge");
+      badge.className = "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium " +
+        (inDemo ? "bg-amber-500/20 text-amber-300" : "bg-emerald-500/20 text-emerald-300");
+      badge.innerHTML = inDemo
+        ? '<span class="w-2 h-2 mr-1.5 bg-amber-400 rounded-full"></span> จำลอง'
+        : '<span class="w-2 h-2 mr-1.5 bg-emerald-400 rounded-full animate-ping"></span> LIVE';
+      document.getElementById("exitDemoBtn").classList.toggle("hidden", !inDemo);
+      LEVELS.forEach((_, i) => {
+        const b = document.getElementById("demoBtn" + i);
+        if (!b) return;
+        const active = inDemo && demoLevel === i;
+        b.classList.toggle("ring-2", active);
+        b.classList.toggle("ring-slate-800", active);
+        b.classList.toggle("bg-slate-50", active);
+      });
+    }
+
+    function showReadings(history) {
+      latestReading = history[history.length - 1];
+      updateDashboardUI(latestReading);
+      updateChart(history);
+    }
+
+    function startDemo(i) {
+      demoLevel = i;
+      demoHistory = Array.from({ length: 15 }, (_, k) => {
+        const r = makeDemoReading(i);
+        r.timestamp = new Date(Date.now() - (14 - k) * 2000).toISOString();
+        return r;
+      });
+      clearInterval(demoTimer);
+      demoTimer = setInterval(tickDemo, 2000);
+      renderDemoState();
+      showReadings(demoHistory);
+    }
+
+    function tickDemo() {
+      if (demoLevel === null) return;
+      demoHistory.push(makeDemoReading(demoLevel));
+      demoHistory.shift();
+      showReadings(demoHistory);
+    }
+
+    function exitDemo() {
+      demoLevel = null;
+      clearInterval(demoTimer);
+      demoTimer = null;
+      renderDemoState();
+      fetchSensorData();
+    }
+
     // 5. ส่งรายงานผลกลับเข้าห้องแชท LINE
     async function sendLineReport() {
       if (!latestReading) {
         alert("ยังไม่มีข้อมูลล่าสุดจากเซนเซอร์");
         return;
       }
+      const r = latestReading;
+      const lv = LEVELS[levelOf(r.tpm)];
       const msgText =
-        `📊 รายงานคุณภาพน้ำมันทอดซ้ำ\n` +
-        `สถานะ: ${STATUS_TH[latestReading.status] || latestReading.status}\n` +
-        `• สารโพลาร์ (%TPM): ${latestReading.tpm}%\n` +
-        `• ความจุไฟฟ้า: ${latestReading.cap_pf} pF\n` +
-        `• อุณหภูมิ: ${latestReading.temp} °C\n` +
-        `• แสง 480nm: ${latestReading.f3_480} | ไอระเหย: ${latestReading.gas_kohm.toFixed(1)} kΩ\n` +
-        `เวลาตรวจวัด: ${new Date(latestReading.timestamp).toLocaleString("th-TH")}`;
+        `📊 รายงานคุณภาพน้ำมันทอดซ้ำ${demoLevel !== null ? " (ข้อมูลจำลอง)" : ""}\n` +
+        `ระดับ: ${lv.name} — ${lv.advice}\n` +
+        `• สารโพลาร์ (%TPM): ${r.tpm.toFixed(1)}%\n` +
+        `• ความจุไฟฟ้า: ${r.cap_pf.toFixed(2)} pF\n` +
+        `• อุณหภูมิ: ${r.temp.toFixed(1)} °C\n` +
+        `• แสง 480nm: ${r.f3_480} | ไอระเหย: ${r.gas_kohm.toFixed(1)} kΩ\n` +
+        `เวลาตรวจวัด: ${new Date(r.timestamp).toLocaleString("th-TH")}`;
 
       try {
         if (liff.isInClient()) {
@@ -332,8 +466,7 @@
           alert("คัดลอกข้อความรายงานแล้ว (เปิดในแอป LINE เพื่อส่งเข้าแชทอัตโนมัติ):\n\n" + msgText);
         }
       } catch (err) {
-        const ctx = liff.getContext ? JSON.stringify(liff.getContext()) : "-";
-        alert("ส่งไม่สำเร็จ: " + (err.code || "") + " " + err.message + "\ncontext: " + ctx);
+        alert("ส่งไม่สำเร็จ: " + (err.code || "") + " " + err.message);
       }
     }
 
